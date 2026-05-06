@@ -59,14 +59,15 @@
     footer { margin-top: 40px; text-align: center; font-size: 11px; letter-spacing: 0.15em; color: var(--text-dim); opacity: 0.5; }
     .toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 0.5px solid var(--gold-dim); color: var(--gold); padding: 10px 24px; font-size: 12px; letter-spacing: 0.15em; text-transform: uppercase; opacity: 0; transition: all 0.3s; z-index: 999; border-radius: var(--radius); }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #chord-picker { background: var(--bg3); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 24px; margin-top: 16px; }
   </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="logo-cross">✦ Open source worship tools</div>
+    <div class="logo-cross">✦ worship tools</div>
     <h1>Worship<span>Pad</span></h1>
-    <p class="subtitle">Phase 2 — Song → Auto Pad</p>
+    <p class="subtitle">Phase 2 — Song → Auto Pad </p>
   </header>
 
   <div class="main-card">
@@ -91,13 +92,27 @@
     <div class="section-label">Scale</div>
     <div class="mode-row" id="mode-row"></div>
 
-    <div class="section-label">Chord progression <span style="font-size:9px; opacity:0.6;">(editable)</span></div>
+    <div class="section-label">Chord progression <span style="font-size:9px; opacity:0.6;">(editable • updates with key)</span></div>
     <div class="chord-strip" id="chord-strip"></div>
 
-    <div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
+    <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
       <button id="add-chord-btn" class="mode-btn">+ Add chord</button>
       <button id="clear-progression" class="mode-btn">Clear all</button>
-      <button id="reset-scale" class="mode-btn">Reset to scale</button>
+      <button id="reset-scale" class="mode-btn">Reset to scale chords</button>
+    </div>
+
+    <!-- Chord Picker -->
+    <div id="chord-picker" style="display:none;">
+      <div class="section-label">Pick chord to add</div>
+      <div style="margin-bottom:16px;">
+        <div class="section-label" style="font-size:9px;margin-bottom:8px;">ROOT</div>
+        <div class="key-grid" id="picker-root-grid" style="grid-template-columns:repeat(6,1fr);gap:4px;"></div>
+      </div>
+      <div>
+        <div class="section-label" style="font-size:9px;margin-bottom:8px;">QUALITY</div>
+        <div id="quality-row" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+      <button id="confirm-add-chord" class="mode-btn" style="margin-top:20px;width:100%;padding:12px;">Add this chord</button>
     </div>
 
     <div class="section-label">Pad character</div>
@@ -108,28 +123,14 @@
     <div class="visualizer"><canvas id="viz-canvas"></canvas></div>
 
     <div class="controls">
-      <div class="control-group">
-        <label>Volume <span class="value-display" id="vol-display">75%</span></label>
-        <input type="range" id="vol-slider" min="0" max="100" value="75">
-      </div>
-      <div class="control-group">
-        <label>Reverb <span class="value-display" id="rev-display">60%</span></label>
-        <input type="range" id="rev-slider" min="0" max="100" value="60">
-      </div>
-      <div class="control-group">
-        <label>Swell speed <span class="value-display" id="swell-display">Med</span></label>
-        <input type="range" id="swell-slider" min="1" max="5" value="3">
-      </div>
-      <div class="control-group">
-        <label>Chord duration <span class="value-display" id="dur-display">8s</span></label>
-        <input type="range" id="dur-slider" min="4" max="20" value="8" step="1">
-      </div>
+      <div class="control-group"><label>Volume <span class="value-display" id="vol-display">75%</span></label><input type="range" id="vol-slider" min="0" max="100" value="75"></div>
+      <div class="control-group"><label>Reverb <span class="value-display" id="rev-display">60%</span></label><input type="range" id="rev-slider" min="0" max="100" value="60"></div>
+      <div class="control-group"><label>Swell speed <span class="value-display" id="swell-display">Med</span></label><input type="range" id="swell-slider" min="1" max="5" value="3"></div>
+      <div class="control-group"><label>Chord duration <span class="value-display" id="dur-display">8s</span></label><input type="range" id="dur-slider" min="3" max="12" value="8" step="1"></div>
     </div>
 
     <div class="play-section">
-      <button class="play-btn" id="play-btn">
-        <svg id="play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-      </button>
+      <button class="play-btn" id="play-btn"><svg id="play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
       <div class="status-text" id="status-text">Ready to play</div>
       <div class="transpose-row">
         <button class="transpose-btn" id="transpose-down">−</button>
@@ -139,27 +140,27 @@
     </div>
   </div>
 
-  <footer>WorshipPad · Open source · Built with Tone.js + Essentia.js</footer>
+  <footer>WorshipPad · Obatom19 · Built with Tone.js + Essentia.js</footer>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script>
-// ====================== STATE & CONSTANTS ======================
+// ====================== STATE ======================
 const KEYS = ['C','C♯','D','E♭','E','F','F♯','G','G♯','A','B♭','B'];
 const MODES = [
   { name: 'Major', intervals: [0,2,4,5,7,9,11] },
   { name: 'Minor', intervals: [0,2,3,5,7,8,10] },
   { name: 'Dorian', intervals: [0,2,3,5,7,9,10] },
   { name: 'Mixolydian', intervals: [0,2,4,5,7,9,10] },
-  { name: 'Lydian', intervals: [0,2,4,6,7,9,11] },
+  { name: 'Lydian', intervals: [0,2,4,6,7,9,11] }
 ];
 const PAD_TYPES = [
   { name: 'Sine shimmer', osc: 'sine', filterFreq: 1200, spread: 18 },
   { name: 'Warm strings', osc: 'fatsawtooth', filterFreq: 420, spread: 28 },
   { name: 'Cathedral', osc: 'triangle', filterFreq: 800, spread: 12 },
   { name: 'Breath choir', osc: 'fatsine', filterFreq: 1000, spread: 20 },
-  { name: 'Glass bells', osc: 'sine', filterFreq: 2000, spread: 15 },
+  { name: 'Glass bells', osc: 'sine', filterFreq: 2000, spread: 15 }
 ];
 
 let state = {
@@ -168,22 +169,17 @@ let state = {
   swellSpeed: 3, isPlaying: false, currentChordIdx: 0
 };
 
-let synth = null, reverb = null, filter = null, analyser = null, chorus = null, chordInterval = null;
-let essentia = null;
+let synth = null, reverb = null, filter = null, analyser = null, chorus = null, chordInterval = null, essentia = null;
 
-// ====================== TONE.JS SYNTH ======================
+// ====================== TONE.JS ======================
 async function buildSynth() {
-  if (synth) synth.dispose();
-  if (reverb) reverb.dispose();
-  if (filter) filter.dispose();
-  if (chorus) chorus.dispose();
-  if (analyser) analyser.dispose();
+  if (synth) synth.dispose(); if (reverb) reverb.dispose(); if (filter) filter.dispose();
+  if (chorus) chorus.dispose(); if (analyser) analyser.dispose();
 
   const pt = PAD_TYPES[state.padTypeIdx];
   analyser = new Tone.Analyser('waveform', 256);
   filter = new Tone.Filter({ type: 'lowpass', frequency: pt.filterFreq, Q: 0.8 });
   reverb = new Tone.Reverb({ decay: 6 + state.reverb * 10, wet: state.reverb });
-
   const vol = new Tone.Volume(Tone.gainToDb(state.volume));
 
   synth = new Tone.PolySynth(Tone.Synth, {
@@ -207,25 +203,66 @@ async function buildSynth() {
 
 function swellToSeconds(val) { return [0.5,1.2,2.5,4.5,8][val-1]; }
 
-// Chord to frequencies
+// Music helpers
+function noteToMidi(note) {
+  const map = {'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'Gb':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11,'C♯':1,'E♭':3,'F♯':6,'G♯':8,'B♭':10};
+  return map[note] ?? 0;
+}
+
 function parseChordToFreqs(chordStr, transpose = 0) {
   const rootMatch = chordStr.match(/^([A-G][♯♭]?)/i);
   if (!rootMatch) return [440];
   let rootName = rootMatch[0].replace('♭','b').replace('♯','#');
   let quality = chordStr.slice(rootMatch[0].length).trim().toLowerCase();
-
   const rootMidi = noteToMidi(rootName) + 48 + transpose;
   const intervalMap = {'': [0,4,7], 'maj': [0,4,7], 'm': [0,3,7], '7': [0,4,7,10], 'maj7': [0,4,7,11], 'm7': [0,3,7,10], 'sus4': [0,5,7], 'sus2': [0,2,7]};
   const intervals = intervalMap[quality] || [0,4,7];
-
   const notes = intervals.map(i => rootMidi + i);
   const rich = [notes[0]-12, ...notes, notes[0]+12];
   return rich.map(m => 440 * Math.pow(2, (m - 69) / 12));
 }
 
-function noteToMidi(note) {
-  const map = {'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'Gb':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11,'C♯':1,'E♭':3,'F♯':6,'G♯':8,'B♭':10};
-  return map[note] ?? 0;
+// Diatonic progression (updates when key changes)
+function loadDiatonicProgression() {
+  const mode = MODES[state.modeIdx];
+  const progDegrees = [0, 3, 4, 5];
+  state.progression = progDegrees.map(degIdx => {
+    const rootMidi = noteToMidi(state.key) + mode.intervals[degIdx];
+    const chordRoot = KEYS[rootMidi % 12];
+    const quality = (degIdx === 1 || degIdx === 2) ? "m" : (degIdx === 5 ? "m7" : "maj7");
+    return chordRoot + (quality === "maj7" ? "maj7" : quality);
+  });
+}
+
+// ====================== PLAYBACK ======================
+function playChord(idx) {
+  if (!synth || !state.isPlaying || !state.progression.length) return;
+  const chordName = state.progression[idx % state.progression.length];
+  const freqs = parseChordToFreqs(chordName, state.transpose);
+  synth.releaseAll();
+  freqs.forEach(f => synth.triggerAttack(f));
+  document.querySelectorAll('.chord-pill').forEach((p,i) => p.classList.toggle('playing', i===idx));
+  state.currentChordIdx = idx;
+}
+
+function startPlayback() {
+  buildSynth().then(() => {
+    state.isPlaying = true;
+    state.currentChordIdx = 0;
+    playChord(0);
+    chordInterval = setInterval(() => {
+      if (!state.isPlaying) return;
+      const next = (state.currentChordIdx + 1) % state.progression.length;
+      playChord(next);
+    }, state.chordDuration * 1000);
+  });
+}
+
+function stopPlayback() {
+  state.isPlaying = false;
+  if (chordInterval) clearInterval(chordInterval);
+  if (synth) synth.releaseAll();
+  document.querySelectorAll('.chord-pill').forEach(p => p.classList.remove('playing'));
 }
 
 // ====================== ESSENTIA ANALYSIS ======================
@@ -238,22 +275,20 @@ async function initEssentia() {
 
 async function analyzeSong(audioBuffer) {
   const status = document.getElementById('analysis-status');
-  status.textContent = "Analyzing song... (5-15 seconds)";
+  status.textContent = "Analyzing... (5-15 seconds)";
 
   await initEssentia();
   const mono = essentia.audioBufferToMonoSignal(audioBuffer);
   const sr = audioBuffer.sampleRate;
 
-  // BPM
   const rhythm = essentia.RhythmExtractor(mono, sr);
   const bpm = Math.round(rhythm.bpm);
 
-  // Key
   const keyData = essentia.KeyExtractor(mono, sr, 4096, 2048);
   const detectedKey = keyData.key;
   const detectedScale = keyData.scale;
 
-  // Simple chords
+  // Simple chord detection
   const frames = essentia.FrameGenerator(mono, 4096, 2048);
   let chords = [];
   const majT = [1,0,0,0,1,0,0,1,0,0,0,0];
@@ -289,11 +324,11 @@ async function analyzeSong(audioBuffer) {
   document.getElementById('detected-chords').textContent = uniqueChords.join(" → ");
   document.getElementById('analysis-results').style.display = 'block';
 
-  status.textContent = "Analysis complete!";
+  status.textContent = "✅ Analysis complete!";
   showToast("Pad generated from your song!");
 }
 
-// ====================== FILE HANDLING ======================
+// ====================== FILE UPLOAD ======================
 const uploadArea = document.getElementById('upload-area');
 const fileInput = document.getElementById('file-input');
 
@@ -302,13 +337,12 @@ fileInput.addEventListener('change', e => {
   if (e.target.files[0]) handleFile(e.target.files[0]);
 });
 
-['dragover', 'dragleave', 'drop'].forEach(ev => {
-  uploadArea.addEventListener(ev, e => {
-    e.preventDefault();
-    if (ev === 'dragover') uploadArea.classList.add('dragover');
-    if (ev === 'dragleave' || ev === 'drop') uploadArea.classList.remove('dragover');
-    if (ev === 'drop' && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
-  });
+uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+uploadArea.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadArea.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
 });
 
 async function handleFile(file) {
@@ -320,16 +354,22 @@ async function handleFile(file) {
   analyzeSong(audioBuffer);
 }
 
-// ====================== UI BUILDERS (All fixed) ======================
+// ====================== UI BUILDERS ======================
 function buildKeyGrid() {
   const grid = document.getElementById('key-grid');
   grid.innerHTML = '';
   KEYS.forEach(k => {
     const btn = document.createElement('button');
-    btn.className = `key-btn${(k.includes('♯')||k.includes('♭')) ? ' sharp' : ''}`;
+    btn.className = `key-btn${(k.includes('♯')||k.includes('♭'))?' sharp':''}`;
     btn.textContent = k;
     btn.classList.toggle('active', k === state.key);
-    btn.onclick = () => { state.key = k; buildKeyGrid(); buildChordStrip(); if(state.isPlaying){stopPlayback();startPlayback();} };
+    btn.onclick = () => {
+      state.key = k;
+      loadDiatonicProgression();
+      buildKeyGrid();
+      buildChordStrip();
+      if (state.isPlaying) { stopPlayback(); startPlayback(); }
+    };
     grid.appendChild(btn);
   });
 }
@@ -342,6 +382,18 @@ function buildModeRow() {
     btn.className = 'mode-btn' + (i===state.modeIdx?' active':'');
     btn.textContent = m.name;
     btn.onclick = () => { state.modeIdx = i; buildModeRow(); buildChordStrip(); if(state.isPlaying){stopPlayback();startPlayback();} };
+    row.appendChild(btn);
+  });
+}
+
+function buildPadTypes() {
+  const row = document.getElementById('pad-type-row');
+  row.innerHTML = '';
+  PAD_TYPES.forEach((pt,i) => {
+    const btn = document.createElement('button');
+    btn.className = 'mode-btn' + (i===state.padTypeIdx?' active':'');
+    btn.textContent = pt.name;
+    btn.onclick = () => { state.padTypeIdx = i; buildPadTypes(); if(state.isPlaying){stopPlayback();startPlayback();} };
     row.appendChild(btn);
   });
 }
@@ -364,49 +416,98 @@ function buildChordStrip() {
   });
 }
 
-function buildPadTypes() {
-  const row = document.getElementById('pad-type-row');
-  row.innerHTML = '';
-  PAD_TYPES.forEach((pt,i) => {
+// Chord Picker
+let pickerRoot = 'C', pickerQuality = '';
+const qualities = [
+  {label:'Major', suffix:''}, {label:'Minor', suffix:'m'},
+  {label:'Maj7', suffix:'maj7'}, {label:'Min7', suffix:'m7'},
+  {label:'Dom7', suffix:'7'}, {label:'Sus4', suffix:'sus4'}
+];
+
+function buildPickerRootGrid() {
+  const grid = document.getElementById('picker-root-grid');
+  grid.innerHTML = '';
+  KEYS.forEach(k => {
     const btn = document.createElement('button');
-    btn.className = 'mode-btn' + (i===state.padTypeIdx?' active':'');
-    btn.textContent = pt.name;
-    btn.onclick = () => { state.padTypeIdx = i; buildPadTypes(); if(state.isPlaying){stopPlayback();startPlayback();} };
+    btn.className = `key-btn${(k.includes('♯')||k.includes('♭'))?' sharp':''}`;
+    btn.textContent = k;
+    btn.classList.toggle('active', k === pickerRoot);
+    btn.onclick = () => { pickerRoot = k; buildPickerRootGrid(); };
+    grid.appendChild(btn);
+  });
+}
+
+function buildQualityRow() {
+  const row = document.getElementById('quality-row');
+  row.innerHTML = '';
+  qualities.forEach(q => {
+    const btn = document.createElement('button');
+    btn.className = 'mode-btn';
+    btn.textContent = q.label;
+    btn.classList.toggle('active', q.suffix === pickerQuality);
+    btn.onclick = () => { pickerQuality = q.suffix; buildQualityRow(); };
     row.appendChild(btn);
   });
 }
 
-// Playback
-function playChord(idx) {
-  if (!synth || !state.isPlaying || !state.progression.length) return;
-  const chordName = state.progression[idx % state.progression.length];
-  const freqs = parseChordToFreqs(chordName, state.transpose);
-  synth.releaseAll();
-  freqs.forEach(f => synth.triggerAttack(f));
-  document.querySelectorAll('.chord-pill').forEach((p,i)=> p.classList.toggle('playing', i===idx));
-  state.currentChordIdx = idx;
+// ====================== TOAST ======================
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-function startPlayback() {
-  buildSynth();
-  state.isPlaying = true;
-  state.currentChordIdx = 0;
-  playChord(0);
-  chordInterval = setInterval(() => {
-    if(!state.isPlaying) return;
-    const next = (state.currentChordIdx + 1) % state.progression.length;
-    playChord(next);
-  }, state.chordDuration * 1000);
-}
+// ====================== EVENT LISTENERS ======================
+document.getElementById('add-chord-btn').onclick = () => {
+  const picker = document.getElementById('chord-picker');
+  picker.style.display = picker.style.display === 'none' ? 'block' : 'none';
+  if (picker.style.display === 'block') {
+    pickerRoot = state.key;
+    pickerQuality = '';
+    buildPickerRootGrid();
+    buildQualityRow();
+  }
+};
 
-function stopPlayback() {
-  state.isPlaying = false;
-  if(chordInterval) clearInterval(chordInterval);
-  if(synth) synth.releaseAll();
-  document.querySelectorAll('.chord-pill').forEach(p => p.classList.remove('playing'));
-}
+document.getElementById('confirm-add-chord').onclick = () => {
+  const fullChord = pickerRoot + pickerQuality;
+  state.progression.push(fullChord);
+  buildChordStrip();
+  document.getElementById('chord-picker').style.display = 'none';
+  if (state.isPlaying) { stopPlayback(); startPlayback(); }
+  showToast('Added: ' + fullChord);
+};
 
-// Visualizer, sliders, play button, transpose, toast - all included below
+document.getElementById('clear-progression').onclick = () => {
+  if (confirm('Clear entire progression?')) {
+    state.progression = [];
+    buildChordStrip();
+  }
+};
+
+document.getElementById('reset-scale').onclick = () => {
+  loadDiatonicProgression();
+  buildChordStrip();
+  if (state.isPlaying) { stopPlayback(); startPlayback(); }
+  showToast('Reset to scale chords');
+};
+
+// Play button
+document.getElementById('play-btn').addEventListener('click', async () => {
+  await Tone.start();
+  if (state.isPlaying) {
+    stopPlayback();
+    document.getElementById('play-btn').classList.remove('active');
+    document.getElementById('status-text').textContent = 'Paused';
+  } else {
+    startPlayback();
+    document.getElementById('play-btn').classList.add('active');
+    document.getElementById('status-text').textContent = 'Playing';
+  }
+});
+
+// Visualizer
 const canvas = document.getElementById('viz-canvas');
 const ctx = canvas.getContext('2d');
 function drawViz() {
@@ -426,7 +527,7 @@ function drawViz() {
   for (let i = 0; i < data.length; i++) {
     const x = (i / data.length) * W;
     const y = ((data[i] + 1) / 2) * H;
-    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
   }
   ctx.stroke();
 }
@@ -436,51 +537,34 @@ drawViz();
 ['vol-slider','rev-slider','swell-slider','dur-slider'].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener('input', function() {
-    const pct = ((this.value - this.min)/(this.max-this.min))*100;
-    this.style.setProperty('--val', pct+'%');
-    if (id==='vol-slider') state.volume = this.value/100;
-    if (id==='rev-slider') state.reverb = this.value/100;
-    if (id==='swell-slider') state.swellSpeed = parseInt(this.value);
-    if (id==='dur-slider') {
+    const pct = ((this.value - this.min) / (this.max - this.min)) * 100;
+    this.style.setProperty('--val', pct + '%');
+    if (id === 'vol-slider') state.volume = this.value/100;
+    if (id === 'rev-slider') state.reverb = this.value/100;
+    if (id === 'swell-slider') state.swellSpeed = parseInt(this.value);
+    if (id === 'dur-slider') {
       state.chordDuration = parseInt(this.value);
       document.getElementById('dur-display').textContent = this.value + 's';
-      if(state.isPlaying){ stopPlayback(); startPlayback(); }
+      if (state.isPlaying) { stopPlayback(); startPlayback(); }
     }
-    document.getElementById(id.replace('slider','display')).textContent = this.value + (id.includes('dur')?'s':'%');
+    document.getElementById(id.replace('slider','display')).textContent = this.value + (id.includes('dur') ? 's' : '%');
   });
 });
 
-// Play button
-document.getElementById('play-btn').addEventListener('click', async () => {
-  await Tone.start();
-  if (state.isPlaying) {
-    stopPlayback();
-    document.getElementById('play-btn').classList.remove('active');
-    document.getElementById('status-text').textContent = 'Paused';
-  } else {
-    startPlayback();
-    document.getElementById('play-btn').classList.add('active');
-    document.getElementById('status-text').textContent = 'Playing';
-  }
-});
-
 // Transpose
-document.getElementById('transpose-down').onclick = () => { state.transpose = Math.max(-12, state.transpose-1); document.getElementById('transpose-display').textContent = (state.transpose>=0?'+':'') + state.transpose + ' semitones'; if(state.isPlaying){stopPlayback();startPlayback();} };
-document.getElementById('transpose-up').onclick = () => { state.transpose = Math.min(12, state.transpose+1); document.getElementById('transpose-display').textContent = (state.transpose>=0?'+':'') + state.transpose + ' semitones'; if(state.isPlaying){stopPlayback();startPlayback();} };
-
-// Progression buttons
-document.getElementById('add-chord-btn').onclick = () => showToast("Use the chord picker in next phase or manually edit for now");
-document.getElementById('clear-progression').onclick = () => { if(confirm('Clear progression?')) { state.progression=[]; buildChordStrip(); } };
-document.getElementById('reset-scale').onclick = () => { state.progression = ["C","Am","F","G"]; buildChordStrip(); if(state.isPlaying){stopPlayback();startPlayback();} };
-
-// Toast
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2200);
-}
+document.getElementById('transpose-down').onclick = () => {
+  state.transpose = Math.max(-12, state.transpose - 1);
+  document.getElementById('transpose-display').textContent = (state.transpose >= 0 ? '+' : '') + state.transpose + ' semitones';
+  if (state.isPlaying) { stopPlayback(); startPlayback(); }
+};
+document.getElementById('transpose-up').onclick = () => {
+  state.transpose = Math.min(12, state.transpose + 1);
+  document.getElementById('transpose-display').textContent = (state.transpose >= 0 ? '+' : '') + state.transpose + ' semitones';
+  if (state.isPlaying) { stopPlayback(); startPlayback(); }
+};
 
 // INIT
+loadDiatonicProgression();
 buildKeyGrid();
 buildModeRow();
 buildChordStrip();
