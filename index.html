@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>WorshipPad – Phase 2</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/essentia.js@latest/dist/essentia-wasm.web.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/essentia.js@latest/dist/essentia.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Lato:wght@300;400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --gold: #c8a96e; --gold-dim: #8a6f3e; --gold-glow: rgba(200,169,110,0.18);
+      --cream: #f5efe3; --bg: #0d0b09; --bg2: #141210; --bg3: #1c1916;
+      --text: #e8dcc8; --text-dim: #8a7a62; --border: rgba(200,169,110,0.15);
+      --radius: 4px;
+    }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Lato', sans-serif; overflow-x: hidden; }
+    body::before { content: ''; position: fixed; inset: 0; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E"); background-repeat: repeat; background-size: 128px; pointer-events: none; z-index: 1000; opacity: 0.6; }
+    .app { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 48px 24px 80px; position: relative; }
+    .app::after { content: ''; position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: 900px; height: 500px; background: radial-gradient(ellipse at 50% 0%, rgba(200,169,110,0.07) 0%, transparent 70%); pointer-events: none; z-index: 0; }
+    header { text-align: center; margin-bottom: 56px; position: relative; z-index: 1; }
+    .logo-cross { display: inline-block; font-size: 11px; letter-spacing: 0.4em; text-transform: uppercase; color: var(--gold); opacity: 0.6; margin-bottom: 12px; }
+    h1 { font-family: 'Cinzel', serif; font-size: clamp(28px, 5vw, 48px); font-weight: 700; letter-spacing: 0.08em; color: var(--gold); line-height: 1; }
+    h1 span { color: var(--cream); font-weight: 400; }
+    .subtitle { margin-top: 10px; font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-dim); }
+    .main-card { width: 100%; max-width: 820px; background: var(--bg2); border: 0.5px solid var(--border); border-radius: 2px; padding: 40px 40px 48px; position: relative; z-index: 1; }
+    .section-label { font-family: 'Cinzel', serif; font-size: 10px; letter-spacing: 0.35em; text-transform: uppercase; color: var(--gold); opacity: 0.7; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+    .section-label::after { content: ''; flex: 1; height: 0.5px; background: var(--border); }
+    .key-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; margin-bottom: 32px; }
+    .key-btn { aspect-ratio: 1; background: var(--bg3); border: 0.5px solid var(--border); border-radius: var(--radius); color: var(--text-dim); font-family: 'Cinzel', serif; font-size: 11px; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; }
+    .key-btn:hover, .key-btn.active { border-color: var(--gold); color: var(--gold); background: var(--gold-glow); }
+    .key-btn.sharp { font-size: 9px; }
+    .mode-row, .pad-type-row { display: flex; gap: 8px; margin-bottom: 32px; flex-wrap: wrap; }
+    .mode-btn { padding: 8px 18px; background: var(--bg3); border: 0.5px solid var(--border); border-radius: var(--radius); color: var(--text-dim); font-family: 'Lato', sans-serif; font-size: 12px; letter-spacing: 0.1em; cursor: pointer; transition: all 0.15s; }
+    .mode-btn:hover { border-color: var(--gold); color: var(--text); }
+    .mode-btn.active { border-color: var(--gold); color: var(--gold); background: var(--gold-glow); }
+    .chord-strip { display: flex; gap: 10px; margin-bottom: 12px; overflow-x: auto; padding-bottom: 4px; }
+    .chord-pill { flex-shrink: 0; padding: 10px 18px; background: var(--bg3); border: 0.5px solid var(--border); border-radius: var(--radius); font-family: 'Cinzel', serif; font-size: 15px; color: var(--text); cursor: pointer; transition: all 0.2s; position: relative; display: flex; align-items: center; gap: 8px; }
+    .chord-pill:hover { border-color: var(--gold); }
+    .chord-pill.playing { border-color: var(--gold); background: var(--gold-glow); }
+    .chord-pill .delete-x { font-size: 18px; line-height: 1; opacity: 0.5; cursor: pointer; }
+    .chord-pill .delete-x:hover { opacity: 1; color: #ff6666; }
+    .upload-area { border: 2px dashed var(--gold-dim); border-radius: var(--radius); padding: 40px 20px; text-align: center; cursor: pointer; transition: all 0.3s; margin-bottom: 24px; }
+    .upload-area:hover, .upload-area.dragover { border-color: var(--gold); background: var(--gold-glow); }
+    .analysis-result { background: var(--bg3); padding: 16px; border-radius: var(--radius); margin: 16px 0; font-size: 14px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px; margin-bottom: 40px; }
+    .control-group label { display: block; font-size: 10px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 10px; }
+    .control-group .value-display { float: right; font-family: 'Cinzel', serif; font-size: 11px; color: var(--gold); }
+    input[type="range"] { -webkit-appearance: none; width: 100%; height: 2px; background: var(--bg3); border-radius: 1px; outline: none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--gold); border: 2px solid var(--bg); cursor: pointer; margin-top: -6px; }
+    .play-section { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+    .play-btn { width: 88px; height: 88px; border-radius: 50%; border: 1px solid var(--gold-dim); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s; position: relative; }
+    .play-btn.active { border-color: var(--gold); background: var(--gold-glow); box-shadow: 0 0 40px rgba(200,169,110,0.25); }
+    .visualizer { width: 100%; height: 56px; margin-bottom: 32px; position: relative; }
+    .visualizer canvas { width: 100%; height: 100%; opacity: 0.6; }
+    footer { margin-top: 40px; text-align: center; font-size: 11px; letter-spacing: 0.15em; color: var(--text-dim); opacity: 0.5; }
+    .toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 0.5px solid var(--gold-dim); color: var(--gold); padding: 10px 24px; font-size: 12px; letter-spacing: 0.15em; text-transform: uppercase; opacity: 0; transition: all 0.3s; z-index: 999; border-radius: var(--radius); }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo-cross">✦ Open source worship tools</div>
+    <h1>Worship<span>Pad</span></h1>
+    <p class="subtitle">Phase 2 — Song → Auto Pad</p>
+  </header>
+
+  <div class="main-card">
+    <!-- Upload -->
+    <div class="section-label">Upload Song for Analysis</div>
+    <div class="upload-area" id="upload-area">
+      <p>Drop MP3/WAV here or click to select</p>
+      <input type="file" id="file-input" accept="audio/*" style="display:none;">
+    </div>
+    <div id="analysis-status" style="text-align:center; font-size:13px; color:var(--text-dim); min-height:24px;"></div>
+
+    <div id="analysis-results" class="analysis-result" style="display:none;">
+      <strong>✅ Detected from song:</strong><br>
+      Key: <span id="detected-key"></span><br>
+      BPM: <span id="detected-bpm"></span><br>
+      Suggested Chords: <span id="detected-chords"></span>
+    </div>
+
+    <div class="section-label">Root key</div>
+    <div class="key-grid" id="key-grid"></div>
+
+    <div class="section-label">Scale</div>
+    <div class="mode-row" id="mode-row"></div>
+
+    <div class="section-label">Chord progression <span style="font-size:9px; opacity:0.6;">(editable)</span></div>
+    <div class="chord-strip" id="chord-strip"></div>
+
+    <div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
+      <button id="add-chord-btn" class="mode-btn">+ Add chord</button>
+      <button id="clear-progression" class="mode-btn">Clear all</button>
+      <button id="reset-scale" class="mode-btn">Reset to scale</button>
+    </div>
+
+    <div class="section-label">Pad character</div>
+    <div class="pad-type-row" id="pad-type-row"></div>
+
+    <div class="divider" style="height:0.5px;background:var(--border);margin:28px 0;"></div>
+
+    <div class="visualizer"><canvas id="viz-canvas"></canvas></div>
+
+    <div class="controls">
+      <div class="control-group">
+        <label>Volume <span class="value-display" id="vol-display">75%</span></label>
+        <input type="range" id="vol-slider" min="0" max="100" value="75">
+      </div>
+      <div class="control-group">
+        <label>Reverb <span class="value-display" id="rev-display">60%</span></label>
+        <input type="range" id="rev-slider" min="0" max="100" value="60">
+      </div>
+      <div class="control-group">
+        <label>Swell speed <span class="value-display" id="swell-display">Med</span></label>
+        <input type="range" id="swell-slider" min="1" max="5" value="3">
+      </div>
+      <div class="control-group">
+        <label>Chord duration <span class="value-display" id="dur-display">8s</span></label>
+        <input type="range" id="dur-slider" min="4" max="20" value="8" step="1">
+      </div>
+    </div>
+
+    <div class="play-section">
+      <button class="play-btn" id="play-btn">
+        <svg id="play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <div class="status-text" id="status-text">Ready to play</div>
+      <div class="transpose-row">
+        <button class="transpose-btn" id="transpose-down">−</button>
+        <div class="transpose-display" id="transpose-display">±0 semitones</div>
+        <button class="transpose-btn" id="transpose-up">+</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>WorshipPad · Open source · Built with Tone.js + Essentia.js</footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ====================== STATE & CONSTANTS ======================
+const KEYS = ['C','C♯','D','E♭','E','F','F♯','G','G♯','A','B♭','B'];
+const MODES = [
+  { name: 'Major', intervals: [0,2,4,5,7,9,11] },
+  { name: 'Minor', intervals: [0,2,3,5,7,8,10] },
+  { name: 'Dorian', intervals: [0,2,3,5,7,9,10] },
+  { name: 'Mixolydian', intervals: [0,2,4,5,7,9,10] },
+  { name: 'Lydian', intervals: [0,2,4,6,7,9,11] },
+];
+const PAD_TYPES = [
+  { name: 'Sine shimmer', osc: 'sine', filterFreq: 1200, spread: 18 },
+  { name: 'Warm strings', osc: 'fatsawtooth', filterFreq: 420, spread: 28 },
+  { name: 'Cathedral', osc: 'triangle', filterFreq: 800, spread: 12 },
+  { name: 'Breath choir', osc: 'fatsine', filterFreq: 1000, spread: 20 },
+  { name: 'Glass bells', osc: 'sine', filterFreq: 2000, spread: 15 },
+];
+
+let state = {
+  key: 'C', modeIdx: 0, padTypeIdx: 1, progression: ["C","Am","F","G"],
+  chordDuration: 8, transpose: 0, volume: 0.75, reverb: 0.6,
+  swellSpeed: 3, isPlaying: false, currentChordIdx: 0
+};
+
+let synth = null, reverb = null, filter = null, analyser = null, chorus = null, chordInterval = null;
+let essentia = null;
+
+// ====================== TONE.JS SYNTH ======================
+async function buildSynth() {
+  if (synth) synth.dispose();
+  if (reverb) reverb.dispose();
+  if (filter) filter.dispose();
+  if (chorus) chorus.dispose();
+  if (analyser) analyser.dispose();
+
+  const pt = PAD_TYPES[state.padTypeIdx];
+  analyser = new Tone.Analyser('waveform', 256);
+  filter = new Tone.Filter({ type: 'lowpass', frequency: pt.filterFreq, Q: 0.8 });
+  reverb = new Tone.Reverb({ decay: 6 + state.reverb * 10, wet: state.reverb });
+
+  const vol = new Tone.Volume(Tone.gainToDb(state.volume));
+
+  synth = new Tone.PolySynth(Tone.Synth, {
+    oscillator: { type: pt.osc, count: 4, spread: pt.spread },
+    envelope: { attack: swellToSeconds(state.swellSpeed), decay: 0.6, sustain: 0.85, release: swellToSeconds(state.swellSpeed)*1.6 },
+    volume: -12
+  });
+
+  synth.connect(filter);
+  if (state.padTypeIdx === 1) {
+    chorus = new Tone.Chorus({ frequency: 1.2, delayTime: 4, depth: 0.7, wet: 0.45 });
+    filter.connect(chorus);
+    chorus.connect(reverb);
+  } else {
+    filter.connect(reverb);
+  }
+  reverb.connect(vol);
+  reverb.connect(analyser);
+  vol.toDestination();
+}
+
+function swellToSeconds(val) { return [0.5,1.2,2.5,4.5,8][val-1]; }
+
+// Chord to frequencies
+function parseChordToFreqs(chordStr, transpose = 0) {
+  const rootMatch = chordStr.match(/^([A-G][♯♭]?)/i);
+  if (!rootMatch) return [440];
+  let rootName = rootMatch[0].replace('♭','b').replace('♯','#');
+  let quality = chordStr.slice(rootMatch[0].length).trim().toLowerCase();
+
+  const rootMidi = noteToMidi(rootName) + 48 + transpose;
+  const intervalMap = {'': [0,4,7], 'maj': [0,4,7], 'm': [0,3,7], '7': [0,4,7,10], 'maj7': [0,4,7,11], 'm7': [0,3,7,10], 'sus4': [0,5,7], 'sus2': [0,2,7]};
+  const intervals = intervalMap[quality] || [0,4,7];
+
+  const notes = intervals.map(i => rootMidi + i);
+  const rich = [notes[0]-12, ...notes, notes[0]+12];
+  return rich.map(m => 440 * Math.pow(2, (m - 69) / 12));
+}
+
+function noteToMidi(note) {
+  const map = {'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'Gb':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11,'C♯':1,'E♭':3,'F♯':6,'G♯':8,'B♭':10};
+  return map[note] ?? 0;
+}
+
+// ====================== ESSENTIA ANALYSIS ======================
+async function initEssentia() {
+  if (!essentia) {
+    essentia = new Essentia();
+    await essentia.init();
+  }
+}
+
+async function analyzeSong(audioBuffer) {
+  const status = document.getElementById('analysis-status');
+  status.textContent = "Analyzing song... (5-15 seconds)";
+
+  await initEssentia();
+  const mono = essentia.audioBufferToMonoSignal(audioBuffer);
+  const sr = audioBuffer.sampleRate;
+
+  // BPM
+  const rhythm = essentia.RhythmExtractor(mono, sr);
+  const bpm = Math.round(rhythm.bpm);
+
+  // Key
+  const keyData = essentia.KeyExtractor(mono, sr, 4096, 2048);
+  const detectedKey = keyData.key;
+  const detectedScale = keyData.scale;
+
+  // Simple chords
+  const frames = essentia.FrameGenerator(mono, 4096, 2048);
+  let chords = [];
+  const majT = [1,0,0,0,1,0,0,1,0,0,0,0];
+  const minT = [1,0,0,1,0,0,0,1,0,0,0,0];
+
+  for (let i = 0; i < Math.min(frames.length, 60); i += 6) {
+    const spec = essentia.Spectrum(frames[i]);
+    const hpcp = essentia.HPCP(spec, sr);
+    const chroma = essentia.vectorToArray(hpcp);
+    let best = "C", bestScore = -1;
+    for (let r = 0; r < 12; r++) {
+      let sMaj = 0, sMin = 0;
+      for (let j = 0; j < 12; j++) {
+        sMaj += chroma[(j+r)%12] * majT[j];
+        sMin += chroma[(j+r)%12] * minT[j];
+      }
+      if (sMaj > bestScore) { bestScore = sMaj; best = KEYS[r]; }
+      if (sMin > bestScore) { bestScore = sMin; best = KEYS[r] + "m"; }
+    }
+    chords.push(best);
+  }
+
+  const uniqueChords = [...new Set(chords)].slice(0, 8);
+  state.key = detectedKey;
+  state.progression = uniqueChords.length ? uniqueChords : ["C","Am","F","G"];
+  if (detectedScale === "minor") state.modeIdx = 1;
+
+  buildKeyGrid();
+  buildChordStrip();
+
+  document.getElementById('detected-key').textContent = detectedKey + " " + detectedScale;
+  document.getElementById('detected-bpm').textContent = bpm + " BPM";
+  document.getElementById('detected-chords').textContent = uniqueChords.join(" → ");
+  document.getElementById('analysis-results').style.display = 'block';
+
+  status.textContent = "Analysis complete!";
+  showToast("Pad generated from your song!");
+}
+
+// ====================== FILE HANDLING ======================
+const uploadArea = document.getElementById('upload-area');
+const fileInput = document.getElementById('file-input');
+
+uploadArea.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) handleFile(e.target.files[0]);
+});
+
+['dragover', 'dragleave', 'drop'].forEach(ev => {
+  uploadArea.addEventListener(ev, e => {
+    e.preventDefault();
+    if (ev === 'dragover') uploadArea.classList.add('dragover');
+    if (ev === 'dragleave' || ev === 'drop') uploadArea.classList.remove('dragover');
+    if (ev === 'drop' && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+});
+
+async function handleFile(file) {
+  const status = document.getElementById('analysis-status');
+  status.textContent = "Loading file...";
+  const arrayBuf = await file.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const audioBuffer = await ctx.decodeAudioData(arrayBuf);
+  analyzeSong(audioBuffer);
+}
+
+// ====================== UI BUILDERS (All fixed) ======================
+function buildKeyGrid() {
+  const grid = document.getElementById('key-grid');
+  grid.innerHTML = '';
+  KEYS.forEach(k => {
+    const btn = document.createElement('button');
+    btn.className = `key-btn${(k.includes('♯')||k.includes('♭')) ? ' sharp' : ''}`;
+    btn.textContent = k;
+    btn.classList.toggle('active', k === state.key);
+    btn.onclick = () => { state.key = k; buildKeyGrid(); buildChordStrip(); if(state.isPlaying){stopPlayback();startPlayback();} };
+    grid.appendChild(btn);
+  });
+}
+
+function buildModeRow() {
+  const row = document.getElementById('mode-row');
+  row.innerHTML = '';
+  MODES.forEach((m,i) => {
+    const btn = document.createElement('button');
+    btn.className = 'mode-btn' + (i===state.modeIdx?' active':'');
+    btn.textContent = m.name;
+    btn.onclick = () => { state.modeIdx = i; buildModeRow(); buildChordStrip(); if(state.isPlaying){stopPlayback();startPlayback();} };
+    row.appendChild(btn);
+  });
+}
+
+function buildChordStrip() {
+  const strip = document.getElementById('chord-strip');
+  strip.innerHTML = '';
+  state.progression.forEach((chord,i) => {
+    const pill = document.createElement('button');
+    pill.className = 'chord-pill';
+    pill.innerHTML = `${chord}<span class="delete-x">×</span>`;
+    pill.onclick = (e) => {
+      if (e.target.classList.contains('delete-x')) {
+        state.progression.splice(i,1);
+        buildChordStrip();
+        if(state.isPlaying) { stopPlayback(); startPlayback(); }
+      } else if (state.isPlaying) playChord(i);
+    };
+    strip.appendChild(pill);
+  });
+}
+
+function buildPadTypes() {
+  const row = document.getElementById('pad-type-row');
+  row.innerHTML = '';
+  PAD_TYPES.forEach((pt,i) => {
+    const btn = document.createElement('button');
+    btn.className = 'mode-btn' + (i===state.padTypeIdx?' active':'');
+    btn.textContent = pt.name;
+    btn.onclick = () => { state.padTypeIdx = i; buildPadTypes(); if(state.isPlaying){stopPlayback();startPlayback();} };
+    row.appendChild(btn);
+  });
+}
+
+// Playback
+function playChord(idx) {
+  if (!synth || !state.isPlaying || !state.progression.length) return;
+  const chordName = state.progression[idx % state.progression.length];
+  const freqs = parseChordToFreqs(chordName, state.transpose);
+  synth.releaseAll();
+  freqs.forEach(f => synth.triggerAttack(f));
+  document.querySelectorAll('.chord-pill').forEach((p,i)=> p.classList.toggle('playing', i===idx));
+  state.currentChordIdx = idx;
+}
+
+function startPlayback() {
+  buildSynth();
+  state.isPlaying = true;
+  state.currentChordIdx = 0;
+  playChord(0);
+  chordInterval = setInterval(() => {
+    if(!state.isPlaying) return;
+    const next = (state.currentChordIdx + 1) % state.progression.length;
+    playChord(next);
+  }, state.chordDuration * 1000);
+}
+
+function stopPlayback() {
+  state.isPlaying = false;
+  if(chordInterval) clearInterval(chordInterval);
+  if(synth) synth.releaseAll();
+  document.querySelectorAll('.chord-pill').forEach(p => p.classList.remove('playing'));
+}
+
+// Visualizer, sliders, play button, transpose, toast - all included below
+const canvas = document.getElementById('viz-canvas');
+const ctx = canvas.getContext('2d');
+function drawViz() {
+  requestAnimationFrame(drawViz);
+  const W = canvas.offsetWidth, H = canvas.offsetHeight;
+  canvas.width = W * devicePixelRatio; canvas.height = H * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  ctx.clearRect(0,0,W,H);
+  if (!analyser || !state.isPlaying) {
+    ctx.strokeStyle = 'rgba(200,169,110,0.15)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0,H/2); ctx.lineTo(W,H/2); ctx.stroke();
+    return;
+  }
+  const data = analyser.getValue();
+  ctx.strokeStyle = 'rgba(200,169,110,0.55)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < data.length; i++) {
+    const x = (i / data.length) * W;
+    const y = ((data[i] + 1) / 2) * H;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+}
+drawViz();
+
+// Sliders
+['vol-slider','rev-slider','swell-slider','dur-slider'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', function() {
+    const pct = ((this.value - this.min)/(this.max-this.min))*100;
+    this.style.setProperty('--val', pct+'%');
+    if (id==='vol-slider') state.volume = this.value/100;
+    if (id==='rev-slider') state.reverb = this.value/100;
+    if (id==='swell-slider') state.swellSpeed = parseInt(this.value);
+    if (id==='dur-slider') {
+      state.chordDuration = parseInt(this.value);
+      document.getElementById('dur-display').textContent = this.value + 's';
+      if(state.isPlaying){ stopPlayback(); startPlayback(); }
+    }
+    document.getElementById(id.replace('slider','display')).textContent = this.value + (id.includes('dur')?'s':'%');
+  });
+});
+
+// Play button
+document.getElementById('play-btn').addEventListener('click', async () => {
+  await Tone.start();
+  if (state.isPlaying) {
+    stopPlayback();
+    document.getElementById('play-btn').classList.remove('active');
+    document.getElementById('status-text').textContent = 'Paused';
+  } else {
+    startPlayback();
+    document.getElementById('play-btn').classList.add('active');
+    document.getElementById('status-text').textContent = 'Playing';
+  }
+});
+
+// Transpose
+document.getElementById('transpose-down').onclick = () => { state.transpose = Math.max(-12, state.transpose-1); document.getElementById('transpose-display').textContent = (state.transpose>=0?'+':'') + state.transpose + ' semitones'; if(state.isPlaying){stopPlayback();startPlayback();} };
+document.getElementById('transpose-up').onclick = () => { state.transpose = Math.min(12, state.transpose+1); document.getElementById('transpose-display').textContent = (state.transpose>=0?'+':'') + state.transpose + ' semitones'; if(state.isPlaying){stopPlayback();startPlayback();} };
+
+// Progression buttons
+document.getElementById('add-chord-btn').onclick = () => showToast("Use the chord picker in next phase or manually edit for now");
+document.getElementById('clear-progression').onclick = () => { if(confirm('Clear progression?')) { state.progression=[]; buildChordStrip(); } };
+document.getElementById('reset-scale').onclick = () => { state.progression = ["C","Am","F","G"]; buildChordStrip(); if(state.isPlaying){stopPlayback();startPlayback();} };
+
+// Toast
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// INIT
+buildKeyGrid();
+buildModeRow();
+buildChordStrip();
+buildPadTypes();
+</script>
+</body>
+</html>
